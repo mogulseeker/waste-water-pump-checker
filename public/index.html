@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waste Water Pump Checker</title>
+<style>
+  :root { color-scheme: light dark; --ok:#1b8a3a; --bad:#c62828; --mute:#777; }
+  body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1rem; }
+  .card { border-radius: 14px; padding: 1.25rem; color: #fff; margin: 1rem 0; }
+  .up { background: var(--ok); } .down { background: var(--bad); } .unknown { background: var(--mute); }
+  .card h1 { margin: 0; font-size: 1.6rem; } .card p { margin: .3rem 0 0; opacity: .9; }
+  table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: .4rem .2rem; border-bottom: 1px solid #8884; }
+  .err { color: var(--bad); } small { color: var(--mute); }
+  button { font: inherit; padding: .4rem .8rem; margin-right: .4rem; }
+</style>
+<h2>Waste Water Pump Checker</h2>
+<div id="card" class="card unknown"><h1>Checking…</h1><p></p></div>
+<p id="err" class="err"></p>
+<div id="sim" hidden><small>Simulated device:</small><br>
+  <button onclick="sim('down')">Cut power</button><button onclick="sim('up')">Restore power</button></div>
+<h3>Outage history</h3>
+<table><thead><tr><th>Started</th><th>Duration</th></tr></thead><tbody id="rows"></tbody></table>
+<p><small id="last"></small></p>
+<script>
+const dur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+const when = (t) => new Date(t).toLocaleString();
+async function sim(s) { await fetch('/api/simulate?state=' + s, { method: 'POST' }); load(); }
+async function load() {
+  const s = await (await fetch('/api/status')).json();
+  const card = document.getElementById('card');
+  card.className = 'card ' + s.power;
+  const label = { up: 'Power OK', down: 'POWER OUT', unknown: 'Unknown' }[s.power];
+  card.querySelector('h1').textContent = label;
+  card.querySelector('p').textContent = s.since ? (s.power === 'down' ? 'Out for ' : 'Stable for ') + dur(Date.now() - s.since) : '';
+  document.getElementById('err').textContent = s.lastError ? 'Last error: ' + s.lastError : '';
+  document.getElementById('sim').hidden = !s.simulate;
+  document.getElementById('rows').innerHTML = s.events.length
+    ? s.events.map(e => `<tr><td>${when(e.start)}</td><td>${e.end ? dur(e.end - e.start) : 'ongoing'}</td></tr>`).join('')
+    : '<tr><td colspan="2"><small>No outages recorded.</small></td></tr>';
+  document.getElementById('last').textContent = s.lastCheck ? 'Last checked ' + when(s.lastCheck) : '';
+}
+load(); setInterval(load, 15000);
+</script>
